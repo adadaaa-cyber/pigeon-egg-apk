@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>双母鸽产蛋记录</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#172033;font-family:-apple-system,BlinkMacSystemFont,"Microsoft YaHei",Arial,sans-serif}
+    header{position:sticky;top:0;z-index:10;background:#2563eb;color:#fff;padding:14px 16px;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+    header h1{font-size:18px;margin:0}header .sub{font-size:12px;opacity:.86;margin-top:4px}
+    .wrap{padding:14px;max-width:900px;margin:0 auto 70px}.card{background:#fff;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 6px 22px rgba(15,23,42,.06)}
+    .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{display:flex;justify-content:space-between;gap:12px;align-items:center}
+    input,select,textarea{width:100%;border:1px solid #dbe3ef;border-radius:12px;padding:12px;font-size:15px;background:#fff}textarea{min-height:86px}
+    button{border:0;border-radius:12px;padding:11px 14px;font-size:14px;background:#e8eef8;color:#172033}button.primary{background:#2563eb;color:white}button.good{background:#16a34a;color:white}button.warn{background:#f97316;color:#fff}button.danger{background:#dc2626;color:#fff}button.link{background:transparent;color:#2563eb;padding:6px}
+    .tabs{position:fixed;left:0;right:0;bottom:0;background:#fff;display:grid;grid-template-columns:repeat(5,1fr);box-shadow:0 -4px 18px rgba(0,0,0,.08);z-index:20}.tabs button{border-radius:0;background:#fff;padding:10px 2px;font-size:12px}.tabs button.active{color:#2563eb;font-weight:700}
+    .hide{display:none!important}.muted{color:#667085;font-size:13px}.big{font-size:28px;font-weight:800}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat{background:#f8fafc;border-radius:14px;padding:14px}.stat .label{font-size:12px;color:#667085}.stat .num{font-size:24px;font-weight:800;margin-top:6px}
+    table{width:100%;border-collapse:collapse;font-size:13px}th,td{border-bottom:1px solid #eef2f7;text-align:left;padding:10px 6px}th{color:#667085;font-weight:600}.tag{display:inline-block;padding:3px 8px;border-radius:999px;background:#eef2ff;color:#1d4ed8;font-size:12px}
+    .toast{position:fixed;left:12px;right:12px;bottom:64px;background:#111827;color:#fff;border-radius:16px;padding:14px;z-index:30;box-shadow:0 8px 30px rgba(0,0,0,.25)}.toast .actions{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}.toast button{padding:9px 4px;font-size:12px}.panel{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-radius:22px 22px 0 0;padding:16px;box-shadow:0 -6px 28px rgba(0,0,0,.18)}
+    .login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}.login .card{width:100%;max-width:420px}.title{text-align:center;font-size:24px;font-weight:800;margin-bottom:8px}.list-item{border:1px solid #eef2f7;border-radius:14px;padding:12px;margin:10px 0;background:#fff}.quick{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.quick button{padding:8px 10px}.danger-text{color:#dc2626}.ok-text{color:#16a34a}
+  </style>
+</head>
+<body>
+  <div id="loginView" class="login">
+    <div class="card">
+      <div class="title">双母鸽产蛋记录</div>
+      <p class="muted" style="text-align:center">安卓单机版，数据保存在本机，不需要服务器</p>
+      <input id="loginUser" placeholder="账号" value="admin" />
+      <div style="height:10px"></div>
+      <input id="loginPass" placeholder="密码" type="password" value="123456" />
+      <div style="height:14px"></div>
+      <button class="primary" style="width:100%" onclick="login()">登录</button>
+      <p class="muted">默认管理员：admin / 123456</p>
+    </div>
+  </div>
+
+  <div id="appView" class="hide">
+    <header>
+      <h1>双母鸽产蛋记录</h1>
+      <div class="sub"><span id="currentUser"></span> · 单机离线使用</div>
+    </header>
+    <main class="wrap">
+      <section id="pageScan" class="page"></section>
+      <section id="pageRecords" class="page hide"></section>
+      <section id="pageStats" class="page hide"></section>
+      <section id="pageCages" class="page hide"></section>
+      <section id="pageMe" class="page hide"></section>
+    </main>
+    <nav class="tabs">
+      <button id="tabScan" class="active" onclick="showPage('Scan')">扫码</button>
+      <button id="tabRecords" onclick="showPage('Records')">记录</button>
+      <button id="tabStats" onclick="showPage('Stats')">统计</button>
+      <button id="tabCages" onclick="showPage('Cages')">笼位</button>
+      <button id="tabMe" onclick="showPage('Me')">我的</button>
+    </nav>
+  </div>
+
+  <div id="toast" class="toast hide"></div>
+  <div id="panel" class="panel hide"></div>
+
+<script>
+const KEY='pigeonEggLocalDbV1'
+let state={session:null,lastCageNo:'',lastScanMap:{}}
+function today(){return new Date().toISOString().slice(0,10)}
+function now(){return new Date().toLocaleString('zh-CN',{hour12:false})}
+function uid(){return Date.now()+Math.floor(Math.random()*10000)}
+function md5Like(p){return String(p)}
+function initDb(){
+  let db=JSON.parse(localStorage.getItem(KEY)||'null')
+  if(!db){
+    db={
+      users:[{id:1,username:'admin',password:'123456',role:'admin',realName:'系统管理员',createdAt:now()}],
+      cages:[],
+      eggs:[],
+      abnormals:[],
+      abnormalTypes:[
+        {id:1,name:'病鸽',sort:1,isQuick:1},{id:2,name:'破蛋',sort:2,isQuick:1},{id:3,name:'软壳蛋',sort:3,isQuick:1},
+        {id:4,name:'死淘',sort:4,isQuick:0},{id:5,name:'换羽',sort:5,isQuick:0},{id:6,name:'自定义',sort:99,isQuick:0}
+      ]
+    }
+    saveDb(db)
+  }
+  return db
+}
+function getDb(){return initDb()}
+function saveDb(db){localStorage.setItem(KEY,JSON.stringify(db))}
+function current(){return state.session}
+function canSee(row){return current().role==='admin'||row.operator===current().username}
+function login(){
+  const db=getDb(),u=document.getElementById('loginUser').value.trim(),p=document.getElementById('loginPass').value
+  const user=db.users.find(x=>x.username===u&&x.password===md5Like(p))
+  if(!user)return alert('账号或密码错误')
+  state.session={id:user.id,username:user.username,role:user.role,realName:user.realName}
+  localStorage.setItem('pigeonSession',JSON.stringify(state.session))
+  boot()
+}
+function logout(){localStorage.removeItem('pigeonSession');location.reload()}
+function boot(){
+  initDb()
+  state.session=JSON.parse(localStorage.getItem('pigeonSession')||'null')
+  document.getElementById('loginView').classList.toggle('hide',!!state.session)
+  document.getElementById('appView').classList.toggle('hide',!state.session)
+  if(state.session){
+    document.getElementById('currentUser').textContent=`${state.session.realName||state.session.username}（${state.session.role==='admin'?'管理员':'饲养员'}）`
+    renderAll();showPage('Scan')
+  }
+}
+function showPage(name){
+  document.querySelectorAll('.page').forEach(p=>p.classList.add('hide'))
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('active'))
+  document.getElementById('page'+name).classList.remove('hide')
+  document.getElementById('tab'+name).classList.add('active')
+  if(name==='Scan')renderScan()
+  if(name==='Records')renderRecords()
+  if(name==='Stats')renderStats()
+  if(name==='Cages')renderCages()
+  if(name==='Me')renderMe()
+}
+function renderAll(){renderScan();renderRecords();renderStats();renderCages();renderMe()}
+function renderScan(){
+  document.getElementById('pageScan').innerHTML=`
+    <div class="card">
+      <div class="between"><div><div class="big">扫码产蛋</div><div class="muted">输入笼号后回车，或连接蓝牙扫码枪扫码。</div></div></div>
+      <div style="height:14px"></div>
+      <input id="scanInput" placeholder="请扫码或输入笼号，例如 A001" onkeydown="if(event.key==='Enter')scanSubmit()" autofocus />
+      <div style="height:10px"></div>
+      <button class="primary" style="width:100%" onclick="scanSubmit()">提交产蛋 +1</button>
+      <p class="muted">同一笼号 500ms 内重复提交只生效一次。</p>
+    </div>
+    <div class="card">
+      <div class="big">今日快速概览</div>
+      ${todayListHtml()}
+    </div>`
+  setTimeout(()=>document.getElementById('scanInput')?.focus(),100)
+}
+function todayListHtml(){
+  const db=getDb(),map={}
+  db.eggs.filter(e=>e.recordDate===today()&&canSee(e)).forEach(e=>map[e.cageNo]=(map[e.cageNo]||0)+1)
+  const rows=Object.entries(map).map(([c,n])=>`<tr><td>${c}</td><td>${n}</td></tr>`).join('')
+  return `<table><tr><th>笼号</th><th>今日产蛋</th></tr>${rows||'<tr><td colspan="2" class="muted">暂无记录</td></tr>'}</table>`
+}
+function scanSubmit(){
+  const input=document.getElementById('scanInput'),cageNo=(input.value||'').trim()
+  if(!cageNo)return alert('请输入笼号')
+  const db=getDb()
+  const cage=db.cages.find(c=>c.cageNo===cageNo)
+  if(!cage)return alert('笼位不存在，请先到“笼位”新增')
+  if(cage.status!==1)return alert('笼位已停用')
+  const t=Date.now()
+  if(t-(state.lastScanMap[cageNo]||0)<500)return
+  state.lastScanMap[cageNo]=t
+  db.eggs.push({id:uid(),cageNo,quantity:1,operator:current().username,recordDate:today(),createdAt:now()})
+  saveDb(db);state.lastCageNo=cageNo;input.value=''
+  const count=db.eggs.filter(e=>e.cageNo===cageNo&&e.recordDate===today()).length
+  showToast(cageNo,count);renderScan();renderStats()
+  if(navigator.vibrate)navigator.vibrate(80)
+}
+function showToast(cageNo,count){
+  const el=document.getElementById('toast')
+  el.innerHTML=`<div>✅ 【${cageNo}】今日已记录产蛋：${count} 枚</div>
+  <div class="actions"><button class="good">产蛋✓</button><button onclick="addAbnormalQuick('病鸽')">病鸽</button><button onclick="openCustomPanel()">自定义</button><button onclick="revokeLast()">撤销</button></div>`
+  el.classList.remove('hide');setTimeout(()=>el.classList.add('hide'),1800)
+}
+function addAbnormalQuick(type){addAbnormal(state.lastCageNo,type,'');alert('已登记'+type)}
+function openCustomPanel(){
+  const db=getDb(),quick=db.abnormalTypes.filter(t=>t.isQuick).sort((a,b)=>a.sort-b.sort)
+  document.getElementById('panel').innerHTML=`<h3>提交异常</h3><div class="quick">${quick.map(t=>`<button onclick="document.getElementById('abType').value='${t.name}'">${t.name}</button>`).join('')}</div>
+  <select id="abType">${db.abnormalTypes.sort((a,b)=>a.sort-b.sort).map(t=>`<option>${t.name}</option>`).join('')}</select><div style="height:10px"></div>
+  <textarea id="abContent" placeholder="具体问题描述，可不填"></textarea><div class="row"><button class="primary" onclick="submitCustomAbnormal()">提交</button><button onclick="closePanel()">取消</button></div>`
+  document.getElementById('panel').classList.remove('hide')
+}
+function closePanel(){document.getElementById('panel').classList.add('hide')}
+function submitCustomAbnormal(){addAbnormal(state.lastCageNo,document.getElementById('abType').value,document.getElementById('abContent').value);closePanel();alert('异常已提交')}
+function addAbnormal(cageNo,type,content){
+  if(!cageNo)return alert('没有最近扫码笼号')
+  const db=getDb()
+  db.abnormals.push({id:uid(),cageNo,type,content,status:0,handleResult:'',handleTime:'',operator:current().username,createdAt:now()})
+  saveDb(db);renderRecords()
+}
+function revokeLast(){
+  const db=getDb(),c=state.lastCageNo
+  const list=db.eggs.filter(e=>e.cageNo===c&&canSee(e)).sort((a,b)=>b.id-a.id)
+  if(!list.length)return alert('没有可撤销的产蛋记录')
+  db.eggs=db.eggs.filter(e=>e.id!==list[0].id);saveDb(db);renderAll();alert('已撤销最近一条产蛋记录')
+}
+function renderRecords(){
+  const db=getDb(),eggs=db.eggs.filter(canSee).sort((a,b)=>b.id-a.id),abs=db.abnormals.filter(canSee).sort((a,b)=>b.id-a.id)
+  document.getElementById('pageRecords').innerHTML=`<div class="card"><div class="big">记录查询</div><p class="muted">产蛋记录和异常记录独立统计。</p></div>
+  <div class="card"><h3>产蛋记录</h3><table><tr><th>笼号</th><th>日期</th><th>操作人</th><th></th></tr>${eggs.map(e=>`<tr><td>${e.cageNo}</td><td>${e.recordDate}</td><td>${e.operator}</td><td>1枚</td></tr>`).join('')||'<tr><td colspan="4" class="muted">暂无</td></tr>'}</table></div>
+  <div class="card"><h3>异常记录</h3><table><tr><th>笼号</th><th>类型</th><th>状态</th><th>操作</th></tr>${abs.map(a=>`<tr><td>${a.cageNo}</td><td>${a.type}</td><td>${['未处理','处理中','已解决'][a.status]}</td><td><button class="link" onclick="openHandle(${a.id})">处理</button></td></tr>`).join('')||'<tr><td colspan="4" class="muted">暂无</td></tr>'}</table></div>`
+}
+function openHandle(id){
+  const db=getDb(),a=db.abnormals.find(x=>x.id===id)
+  document.getElementById('panel').innerHTML=`<h3>处理异常</h3><p>笼号：${a.cageNo}，类型：${a.type}</p><p class="muted">${a.content||'无描述'}</p>
+  <select id="handleStatus"><option value="0">未处理</option><option value="1">处理中</option><option value="2">已解决</option></select><div style="height:10px"></div>
+  <textarea id="handleResult" placeholder="处理结果">${a.handleResult||''}</textarea><div class="row"><button class="primary" onclick="saveHandle(${id})">保存</button><button onclick="closePanel()">取消</button></div>`
+  document.getElementById('handleStatus').value=a.status
+  document.getElementById('panel').classList.remove('hide')
+}
+function saveHandle(id){
+  const db=getDb(),a=db.abnormals.find(x=>x.id===id)
+  a.status=Number(document.getElementById('handleStatus').value);a.handleResult=document.getElementById('handleResult').value;a.handleTime=a.status===2?now():''
+  saveDb(db);closePanel();renderRecords()
+}
+function renderStats(){
+  const db=getDb(),eggs=db.eggs.filter(canSee),todayEggs=eggs.filter(e=>e.recordDate===today())
+  const total=eggs.length,valid=new Set(eggs.map(e=>e.cageNo)).size,avg=valid?(total/valid).toFixed(2):0
+  const byDate={};eggs.forEach(e=>byDate[e.recordDate]=(byDate[e.recordDate]||0)+1)
+  const details={};eggs.forEach(e=>details[e.cageNo]=(details[e.cageNo]||0)+1)
+  document.getElementById('pageStats').innerHTML=`<div class="grid"><div class="stat"><div class="label">总产蛋</div><div class="num">${total}</div></div><div class="stat"><div class="label">今日产蛋</div><div class="num">${todayEggs.length}</div></div><div class="stat"><div class="label">有效笼数</div><div class="num">${valid}</div></div><div class="stat"><div class="label">单笼均产</div><div class="num">${avg}</div></div></div>
+  <div class="card"><h3>日产蛋趋势</h3><table><tr><th>日期</th><th>数量</th></tr>${Object.entries(byDate).sort().map(([d,n])=>`<tr><td>${d}</td><td>${n}</td></tr>`).join('')||'<tr><td colspan="2" class="muted">暂无</td></tr>'}</table></div>
+  <div class="card"><h3>单笼明细</h3><table><tr><th>笼号</th><th>总产蛋</th></tr>${Object.entries(details).sort((a,b)=>b[1]-a[1]).map(([c,n])=>`<tr><td>${c}</td><td>${n}</td></tr>`).join('')||'<tr><td colspan="2" class="muted">暂无</td></tr>'}</table></div>
+  <div class="card"><button class="primary" onclick="exportCsv('egg')">导出产蛋CSV</button> <button onclick="exportCsv('abnormal')">导出异常CSV</button></div>`
+}
+function renderCages(){
+  const db=getDb(),admin=current().role==='admin'
+  document.getElementById('pageCages').innerHTML=`<div class="card"><div class="big">笼位管理</div><p class="muted">${admin?'管理员可新增、停用、删除笼位。':'饲养员只能查看笼位。'}</p>
+  ${admin?'<input id="newCage" placeholder="新笼号，例如 A001"><div style="height:10px"></div><button class="primary" onclick="addCage()">新增笼位</button>':''}</div>
+  <div class="card"><table><tr><th>笼号</th><th>状态</th><th>操作</th></tr>${db.cages.map(c=>`<tr><td>${c.cageNo}</td><td>${c.status===1?'正常':'停用'}</td><td>${admin?`<button class="link" onclick="toggleCage('${c.cageNo}')">切换</button><button class="link danger-text" onclick="delCage('${c.cageNo}')">删除</button>`:''}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">暂无笼位</td></tr>'}</table></div>`
+}
+function addCage(){
+  const cageNo=document.getElementById('newCage').value.trim();if(!cageNo)return alert('请输入笼号')
+  const db=getDb();if(db.cages.some(c=>c.cageNo===cageNo))return alert('笼号已存在')
+  db.cages.push({id:uid(),cageNo,status:1,remark:'',createdAt:now()});saveDb(db);renderCages()
+}
+function toggleCage(cageNo){const db=getDb(),c=db.cages.find(x=>x.cageNo===cageNo);c.status=c.status===1?0:1;saveDb(db);renderCages()}
+function delCage(cageNo){if(!confirm('确认删除笼位？'))return;const db=getDb();db.cages=db.cages.filter(c=>c.cageNo!==cageNo);saveDb(db);renderCages()}
+function renderMe(){
+  const db=getDb(),u=current(),admin=u.role==='admin'
+  document.getElementById('pageMe').innerHTML=`<div class="card"><div class="big">${u.realName||u.username}</div><p>账号：${u.username}</p><p>角色：${u.role==='admin'?'管理员':'饲养员'}</p><button class="danger" onclick="logout()">退出登录</button></div>
+  ${admin?`<div class="card"><h3>新增账号</h3><input id="newUser" placeholder="账号"><div style="height:8px"></div><input id="newPass" placeholder="密码" value="123456"><div style="height:8px"></div><select id="newRole"><option value="feeder">饲养员</option><option value="admin">管理员</option></select><div style="height:8px"></div><button class="primary" onclick="addUser()">新增</button></div>
+  <div class="card"><h3>账号列表</h3><table><tr><th>账号</th><th>角色</th></tr>${db.users.map(x=>`<tr><td>${x.username}</td><td>${x.role}</td></tr>`).join('')}</table></div>`:''}
+  <div class="card"><h3>数据备份</h3><button class="primary" onclick="exportBackup()">导出备份JSON</button> <button class="warn" onclick="clearAll()">清空本机数据</button></div>`
+}
+function addUser(){const db=getDb(),username=document.getElementById('newUser').value.trim();if(!username)return alert('请输入账号');if(db.users.some(u=>u.username===username))return alert('账号已存在');db.users.push({id:uid(),username,password:document.getElementById('newPass').value||'123456',role:document.getElementById('newRole').value,realName:username,createdAt:now()});saveDb(db);renderMe()}
+function download(name,text,type='text/plain'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
+function exportCsv(type){
+  const db=getDb()
+  if(type==='egg'){download('产蛋记录.csv','笼号,数量,操作人,日期,时间\n'+db.eggs.filter(canSee).map(e=>`${e.cageNo},1,${e.operator},${e.recordDate},${e.createdAt}`).join('\n'),'text/csv')}
+  else{download('异常记录.csv','笼号,类型,描述,状态,处理结果,登记人,时间\n'+db.abnormals.filter(canSee).map(a=>`${a.cageNo},${a.type},${a.content||''},${['未处理','处理中','已解决'][a.status]},${a.handleResult||''},${a.operator},${a.createdAt}`).join('\n'),'text/csv')}
+}
+function exportBackup(){download('双母鸽产蛋记录备份.json',JSON.stringify(getDb(),null,2),'application/json')}
+function clearAll(){if(confirm('确认清空本机全部数据？此操作不可恢复。')){localStorage.removeItem(KEY);localStorage.removeItem('pigeonSession');location.reload()}}
+boot()
+</script>
+</body>
+</html>
